@@ -60,32 +60,33 @@ public class PlayerLoadout : NetworkBehaviour
     }
 
     // ---------- Buying: the owner asks, the host checks the price and applies ----------
+    // The client sends what it clicked (collector index, upgrade level), so a double click
+    // can't buy twice: the second request no longer matches and is ignored.
 
     [Rpc(SendTo.Server)]
-    public void BuyNextCollectorRpc(RpcParams rpcParams = default)
+    public void BuyCollectorRpc(int index, RpcParams rpcParams = default)
     {
-        if (rpcParams.Receive.SenderClientId != OwnerClientId || !HasNextCollector) return;
-
-        int next = collectorIndex.Value + 1;
-        if (!TrySpend(catalog.collectors[next].price)) return;
+        if (rpcParams.Receive.SenderClientId != OwnerClientId) return;
+        if (index != collectorIndex.Value + 1 || index >= catalog.collectors.Length) return;
+        if (!TrySpend(catalog.collectors[index].price)) return;
 
         // The new collector has its own upgrades, starting at level 0.
         radiusLevel.Value = 0;
         rateLevel.Value = 0;
-        collectorIndex.Value = next;
+        collectorIndex.Value = index;
     }
 
     [Rpc(SendTo.Server)]
-    public void BuyUpgradeRpc(CollectorUpgrade upgrade, RpcParams rpcParams = default)
+    public void BuyUpgradeRpc(CollectorUpgrade upgrade, int level, RpcParams rpcParams = default)
     {
         if (rpcParams.Receive.SenderClientId != OwnerClientId) return;
 
         CollectorData.UpgradeLevel[] levels = Collector.Levels(upgrade);
-        NetworkVariable<int> level = upgrade == CollectorUpgrade.Radius ? radiusLevel : rateLevel;
-        if (level.Value >= levels.Length) return;
-        if (!TrySpend(levels[level.Value].price)) return;
+        NetworkVariable<int> current = upgrade == CollectorUpgrade.Radius ? radiusLevel : rateLevel;
+        if (level != current.Value || level >= levels.Length) return;
+        if (!TrySpend(levels[level].price)) return;
 
-        level.Value++;
+        current.Value = level + 1;
     }
 
     private static bool TrySpend(int price)

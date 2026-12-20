@@ -21,16 +21,16 @@ MonoBehaviour:
   hitsPerSecond: 4
   reach: 4.5
   radiusLevels:
-  - price: 600
-    value: 2.25
-  - price: 1000
-    value: 2.5
-  - price: 1600
-    value: 2.8
+  - price: 500
+    value: 2.2
+  - price: 800
+    value: 2.4
+  - price: 1200
+    value: 2.6
   rateLevels:
-  - price: 600
-    value: 4.6
-  - price: 1000
+  - price: 500
+    value: 4.4
+  - price: 800
+    value: 4.8
+  - price: 1200
     value: 5.2
-  - price: 1600
-    value: 6

@@ -8,6 +8,8 @@ public class Wallet : NetworkBehaviour
 {
     public static Wallet Instance { get; private set; }
 
+    [SerializeField] private int startingGold = 0;   // raise it to test the shop quickly
+
     // Whole numbers: gold doesn't need decimals.
     private readonly NetworkVariable<int> gold = new NetworkVariable<int>(
         0,
@@ -26,6 +28,7 @@ public class Wallet : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        if (IsServer) gold.Value = startingGold;
         gold.OnValueChanged += OnGoldValueChanged;
         GoldChanged?.Invoke(gold.Value);   // let the UI show the starting value
     }

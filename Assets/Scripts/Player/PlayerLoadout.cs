@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using Unity.Netcode;
+using UnityEngine;
+
+// What a player has bought: their collector and its two upgrade levels.
+// Gold is shared, gear is per player. Not owner-only: the host applies purchases,
+// every computer reads the synced values.
+public class PlayerLoadout : NetworkBehaviour
+{
+    public static readonly Dictionary<ulong, PlayerLoadout> ByClient = new Dictionary<ulong, PlayerLoadout>();
+
+    [SerializeField] private ShopCatalog catalog;
+
+    private readonly NetworkVariable<int> collectorIndex = new NetworkVariable<int>(
+        0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    private readonly NetworkVariable<int> radiusLevel = new NetworkVariable<int>(
+        0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    private readonly NetworkVariable<int> rateLevel = new NetworkVariable<int>(
+        0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+    // Fired on every computer when anything here changes (for the shop UI).
+    public event Action Changed;
+
+    public ShopCatalog Catalog => catalog;
+    public int CollectorIndex => collectorIndex.Value;
+    public CollectorData Collector => catalog.collectors[collectorIndex.Value];
+    public bool HasNextCollector => collectorIndex.Value + 1 < catalog.collectors.Length;
+
+    // The equipped collector's stats, with its upgrades.
+    public float DigRadius => Collector.ValueAt(CollectorUpgrade.Radius, radiusLevel.Value);
+    public float HitsPerSecond => Collector.ValueAt(CollectorUpgrade.Rate, rateLevel.Value);
+    public float DigDepth => Collector.digDepth;
+    public float Reach => Collector.reach;
+
+    public int Level(CollectorUpgrade upgrade)
+    {
+        return upgrade == CollectorUpgrade.Radius ? radiusLevel.Value : rateLevel.Value;
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        ByClient[OwnerClientId] = this;
+        collectorIndex.OnValueChanged += OnValueChanged;
+        radiusLevel.OnValueChanged += OnValueChanged;
+        rateLevel.OnValueChanged += OnValueChanged;
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        ByClient.Remove(OwnerClientId);
+        collectorIndex.OnValueChanged -= OnValueChanged;
+        radiusLevel.OnValueChanged -= OnValueChanged;
+        rateLevel.OnValueChanged -= OnValueChanged;
+    }
+
+    private void OnValueChanged(int oldValue, int newValue)
+    {
+        Changed?.Invoke();
+    }
+
+    // ---------- Buying: the owner asks, the host checks the price and applies ----------
+
+    [Rpc(SendTo.Server)]
+    public void BuyNextCollectorRpc(RpcParams rpcParams = default)
+    {
+        if (rpcParams.Receive.SenderClientId != OwnerClientId || !HasNextCollector) return;
+
+        int next = collectorIndex.Value + 1;
+        if (!TrySpend(catalog.collectors[next].price)) return;
+
+        // The new collector has its own upgrades, starting at level 0.
+        radiusLevel.Value = 0;
+        rateLevel.Value = 0;
+        collectorIndex.Value = next;
+    }
+
+    [Rpc(SendTo.Server)]
+    public void BuyUpgradeRpc(CollectorUpgrade upgrade, RpcParams rpcParams = default)
+    {
+        if (rpcParams.Receive.SenderClientId != OwnerClientId) return;
+
+        CollectorData.UpgradeLevel[] levels = Collector.Levels(upgrade);
+        NetworkVariable<int> level = upgrade == CollectorUpgrade.Radius ? radiusLevel : rateLevel;
+        if (level.Value >= levels.Length) return;
+        if (!TrySpend(levels[level.Value].price)) return;
+
+        level.Value++;
+    }
+
+    private static bool TrySpend(int price)
+    {
+        return price <= 0 || Wallet.Instance.TrySpend(price);
+    }
+}

@@ -206,6 +206,7 @@ GameObject:
   - component: {fileID: 3148641952652928100}
   - component: {fileID: -7550305813197748023}
   - component: {fileID: 4868485863705378899}
+  - component: {fileID: 2009389591407677952}
   m_Layer: 0
   m_Name: player
   m_TagString: Untagged
@@ -540,3 +541,17 @@ MonoBehaviour:
   pickupRange: 4
   dropDistance: 1.2
   dropPush: 2
+--- !u!114 &2009389591407677952
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8703729705174454884}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8d03e656ef59439aa8d49b85f6530f39, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerLoadout
+  ShowTopMostFoldoutHeaderGroup: 1
+  catalog: {fileID: 11400000, guid: f6782051d5dd459ca1aafd47499844df, type: 2}

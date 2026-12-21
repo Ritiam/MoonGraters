@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -18,6 +19,11 @@ public class PlayerInputReader : MonoBehaviour
     public Vector2 Look { get; private set; }
     public bool DigHeld { get; private set; }
 
+    // True while a menu like the shop is open: no moving, looking or digging, and the cursor is free.
+    public bool MenuOpen { get; private set; }
+
+    // Interact or Cancel was pressed while a menu is open.
+    public event Action CloseMenuPressed;
 
     private void Awake()
     {
@@ -29,18 +35,16 @@ public class PlayerInputReader : MonoBehaviour
         controls.Player.Enable();
         controls.Player.Jump.performed += OnJump;
         controls.Player.Interact.performed += OnInteract;
+        controls.Player.Cancel.performed += OnCancel;
 
-        if (lockCursor)
-        {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-        }
+        SetCursorFree(false);
     }
 
     private void OnDisable()
     {
         controls.Player.Jump.performed -= OnJump;
         controls.Player.Interact.performed -= OnInteract;
+        controls.Player.Cancel.performed -= OnCancel;
         controls.Player.Disable();
 
         // Reset everything so nothing stays "held" while disabled.
@@ -49,12 +53,9 @@ public class PlayerInputReader : MonoBehaviour
         DigHeld = false;
         jumpQueued = false;
         interactQueued = false;
+        MenuOpen = false;
 
-        if (lockCursor)
-        {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-        }
+        SetCursorFree(true);
     }
 
     private void OnDestroy()
@@ -64,14 +65,48 @@ public class PlayerInputReader : MonoBehaviour
 
     private void Update()
     {
+        if (MenuOpen) return;   // values were cleared when the menu opened
+
         Move = controls.Player.Move.ReadValue<Vector2>();
         Look = controls.Player.Look.ReadValue<Vector2>();
         DigHeld = controls.Player.Dig.IsPressed();
-        
     }
 
-    private void OnJump(InputAction.CallbackContext context) => jumpQueued = true;
-    private void OnInteract(InputAction.CallbackContext context) => interactQueued = true;
+    private void OnJump(InputAction.CallbackContext context)
+    {
+        if (!MenuOpen) jumpQueued = true;
+    }
+
+    // In a menu, Interact closes it instead.
+    private void OnInteract(InputAction.CallbackContext context)
+    {
+        if (MenuOpen) CloseMenuPressed?.Invoke();
+        else interactQueued = true;
+    }
+
+    private void OnCancel(InputAction.CallbackContext context)
+    {
+        if (MenuOpen) CloseMenuPressed?.Invoke();
+    }
+
+    // Called by menus (the shop). Frees the cursor and pauses moving, looking, digging and jumping.
+    public void SetMenuOpen(bool open)
+    {
+        MenuOpen = open;
+        Move = Vector2.zero;
+        Look = Vector2.zero;
+        DigHeld = false;
+        jumpQueued = false;
+        interactQueued = false;
+        SetCursorFree(open);
+    }
+
+    private void SetCursorFree(bool free)
+    {
+        if (!lockCursor) return;
+        Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
+        Cursor.visible = free;
+    }
 
     // Returns true once per press, then clears it. Call from PlayerMovement.
     public bool ConsumeJump()

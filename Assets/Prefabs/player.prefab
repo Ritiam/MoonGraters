@@ -206,6 +206,7 @@ GameObject:
   - component: {fileID: 3148641952652928100}
   - component: {fileID: -7550305813197748023}
   - component: {fileID: 4868485863705378899}
+  - component: {fileID: 2009389591407677952}
   m_Layer: 0
   m_Name: player
   m_TagString: Untagged
@@ -502,7 +503,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerInventory
   ShowTopMostFoldoutHeaderGroup: 1
-  capacity: 50
 --- !u!114 &-7550305813197748023
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -540,3 +540,26 @@ MonoBehaviour:
   pickupRange: 4
   dropDistance: 1.2
   dropPush: 2
+--- !u!114 &2009389591407677952
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8703729705174454884}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8d03e656ef59439aa8d49b85f6530f39, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerLoadout
+  ShowTopMostFoldoutHeaderGroup: 1
+  collectors:
+  - {fileID: 11400000, guid: ea2ff805831844bd9557cd7dc19a9b0c, type: 2}
+  - {fileID: 11400000, guid: 618a73e7177c4c22a9d04736284fe5cc, type: 2}
+  - {fileID: 11400000, guid: 56e35bec93f54fd09280117bbc8c6ab5, type: 2}
+  - {fileID: 11400000, guid: 29062b2156a449db9cbc884c5ac6ada9, type: 2}
+  backpacks:
+  - {fileID: 11400000, guid: 1cff2e209d10453180f81bfe52cfb607, type: 2}
+  - {fileID: 11400000, guid: 838354ebde7747bc85c95b76de80449e, type: 2}
+  - {fileID: 11400000, guid: af7166e0a10e405daa9aca82434e801c, type: 2}
+  - {fileID: 11400000, guid: c1e9f7b962d441e8b627dc1649c21317, type: 2}

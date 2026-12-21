@@ -38,12 +38,12 @@ public class PlayerInteractor : MonoBehaviour
         if (timer >= checkInterval)
         {
             timer = 0f;
-            SetFocus(FindFocus());
+            SetFocus(input.MenuOpen ? null : FindFocus());   // no prompt while a menu is open
         }
 
         if (input.ConsumeInteract())
         {
-            if (Focused != null) Focused.RequestInteractRpc();
+            if (Focused != null) Focused.Interact();
             else if (carry.CarriedCount > 0) carry.RequestDropRpc();   // nothing aimed at: drop the top one
         }
     }

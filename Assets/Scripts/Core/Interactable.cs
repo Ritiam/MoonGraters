@@ -38,6 +38,13 @@ public abstract class Interactable : NetworkBehaviour
     // and again on the host (to be safe).
     public abstract bool CanInteract(ulong clientId);
 
+    // Called by PlayerInteractor on the player's machine. Most things ask the host;
+    // things that only open something on your own screen (the shop) override this.
+    public virtual void Interact()
+    {
+        RequestInteractRpc();
+    }
+
     // What happens. Runs on the host only.
     protected abstract void OnInteract(ulong clientId);
 

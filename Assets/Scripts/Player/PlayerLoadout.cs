@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-// What a player has bought: their collector and its two upgrade levels.
+// What a player has bought: their collector with its two upgrade levels, and their backpack.
 // Gold is shared, gear is per player. Not owner-only: the host applies purchases,
 // every computer reads the synced values.
 public class PlayerLoadout : NetworkBehaviour
@@ -19,13 +19,17 @@ public class PlayerLoadout : NetworkBehaviour
     private readonly NetworkVariable<int> rateLevel = new NetworkVariable<int>(
         0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+    private readonly NetworkVariable<int> backpackIndex = new NetworkVariable<int>(
+        0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
     // Fired on every computer when anything here changes (for the shop UI).
     public event Action Changed;
 
     public ShopCatalog Catalog => catalog;
     public int CollectorIndex => collectorIndex.Value;
     public CollectorData Collector => catalog.collectors[collectorIndex.Value];
-    public bool HasNextCollector => collectorIndex.Value + 1 < catalog.collectors.Length;
+    public int BackpackIndex => backpackIndex.Value;
+    public BackpackData Backpack => catalog.backpacks[backpackIndex.Value];
 
     // The equipped collector's stats, with its upgrades.
     public float DigRadius => Collector.ValueAt(CollectorUpgrade.Radius, radiusLevel.Value);
@@ -44,6 +48,7 @@ public class PlayerLoadout : NetworkBehaviour
         collectorIndex.OnValueChanged += OnValueChanged;
         radiusLevel.OnValueChanged += OnValueChanged;
         rateLevel.OnValueChanged += OnValueChanged;
+        backpackIndex.OnValueChanged += OnValueChanged;
     }
 
     public override void OnNetworkDespawn()
@@ -52,6 +57,7 @@ public class PlayerLoadout : NetworkBehaviour
         collectorIndex.OnValueChanged -= OnValueChanged;
         radiusLevel.OnValueChanged -= OnValueChanged;
         rateLevel.OnValueChanged -= OnValueChanged;
+        backpackIndex.OnValueChanged -= OnValueChanged;
     }
 
     private void OnValueChanged(int oldValue, int newValue)
@@ -87,6 +93,16 @@ public class PlayerLoadout : NetworkBehaviour
         if (!TrySpend(levels[level].price)) return;
 
         current.Value = level + 1;
+    }
+
+    [Rpc(SendTo.Server)]
+    public void BuyBackpackRpc(int index, RpcParams rpcParams = default)
+    {
+        if (rpcParams.Receive.SenderClientId != OwnerClientId) return;
+        if (index != backpackIndex.Value + 1 || index >= catalog.backpacks.Length) return;
+        if (!TrySpend(catalog.backpacks[index].price)) return;
+
+        backpackIndex.Value = index;
     }
 
     private static bool TrySpend(int price)

@@ -1,16 +1,52 @@
-using System.Collections.Generic;
+using System;
 using DG.Tweening;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-
-public enum ShopPage { Collector, Backpack }
 
 // The shop window on your own screen. ShopTerminal opens it; E, Esc or the X button closes it.
 // Buying goes to the host through your PlayerLoadout, and the window redraws from the synced values.
 public class ShopUI : MonoBehaviour
 {
     public static ShopUI Instance { get; private set; }
+
+    // From Sprites/UI/Shop/README.md
+    public static readonly Color Brown = new Color32(0x4A, 0x2E, 0x12, 0xFF);
+    public static readonly Color MidBrown = new Color32(0x7A, 0x55, 0x30, 0xFF);
+    public static readonly Color LockedText = new Color32(0x6E, 0x56, 0x34, 0xFF);
+    public static readonly Color Disabled = new Color32(0xE2, 0xCD, 0x95, 0xFF);
+    public static readonly Color Green = new Color32(0x3F, 0x9A, 0x5B, 0xFF);
+
+    // One line in the list on the left.
+    [Serializable]
+    private class Row
+    {
+        public Button button;
+        public Image badge;
+        public TMP_Text number;
+        public Image icon;
+        public TMP_Text title;
+        public TMP_Text status;
+        public GameObject marker;   // the arrow on the selected row
+    }
+
+    // Orange = what you have now, green = what you'd gain.
+    [Serializable]
+    private class StatBar
+    {
+        public RectTransform fill;
+        public RectTransform gain;
+        public TMP_Text value;
+    }
+
+    [Serializable]
+    private class UpgradeCard
+    {
+        public Image[] pips;   // one per level
+        public TMP_Text value;
+        public Button button;
+        public TMP_Text label;
+    }
 
     [Header("Window")]
     [SerializeField] private GameObject window;
@@ -20,47 +56,51 @@ public class ShopUI : MonoBehaviour
     [SerializeField] private Button closeButton;
     [SerializeField] private float fadeTime = 0.15f;
     [SerializeField] private float popTime = 0.25f;
+    [SerializeField] private float barTime = 0.25f;
 
     [Header("Tabs")]
-    [SerializeField] private ShopTab collectorTab;
-    [SerializeField] private ShopTab backpackTab;
+    [SerializeField] private Button collectorTab;
+    [SerializeField] private Button backpackTab;
+    [SerializeField] private Sprite activeTab;
+    [SerializeField] private Sprite idleTab;
 
     [Header("List")]
     [SerializeField] private TMP_Text listTitle;
-    [SerializeField] private ShopRow rowTemplate;
+    [SerializeField] private Row[] rows;   // unused ones are hidden
+    [SerializeField] private Sprite equippedRow;
+    [SerializeField] private Sprite nextRow;
+    [SerializeField] private Sprite lockedRow;
+    [SerializeField] private Sprite checkIcon;
+    [SerializeField] private Sprite lockIcon;
 
     [Header("Details card")]
     [SerializeField] private TMP_Text nameText;
     [SerializeField] private TMP_Text descriptionText;
     [SerializeField] private Image icon;
-    [SerializeField] private GameObject collectorStats;
-    [SerializeField] private ShopStatBar radiusBar;
-    [SerializeField] private ShopStatBar rateBar;
-    [SerializeField] private ShopStatBar reachBar;
-    [SerializeField] private GameObject backpackStats;
-    [SerializeField] private ShopStatBar capacityBar;
     [SerializeField] private Button buyButton;
     [SerializeField] private TMP_Text buyLabel;
     [SerializeField] private GameObject buyPriceRow;
     [SerializeField] private TMP_Text buyPrice;
 
-    [Header("Upgrades (collectors only)")]
+    [Header("Collector tab")]
+    [SerializeField] private GameObject collectorStats;
+    [SerializeField] private StatBar radiusBar;
+    [SerializeField] private StatBar rateBar;
+    [SerializeField] private StatBar reachBar;
     [SerializeField] private GameObject upgrades;
-    [SerializeField] private ShopUpgradeCard radiusCard;
-    [SerializeField] private ShopUpgradeCard rateCard;
+    [SerializeField] private UpgradeCard radiusCard;
+    [SerializeField] private UpgradeCard rateCard;
 
-    private readonly List<ShopRow> rows = new List<ShopRow>();
+    [Header("Backpack tab")]
+    [SerializeField] private GameObject backpackStats;
+    [SerializeField] private StatBar capacityBar;
+
     private PlayerInputReader input;
     private PlayerLoadout loadout;
     private Wallet wallet;
-    private ShopPage page;
+    private bool isOpen;
+    private bool onBackpacks;   // which tab
     private int selected;
-    private float maxRadius;
-    private float maxRate;
-    private float maxReach;
-    private float maxCapacity;
-
-    public bool IsOpen { get; private set; }
 
     private void Awake()
     {
@@ -68,102 +108,71 @@ public class ShopUI : MonoBehaviour
         window.SetActive(false);
 
         closeButton.onClick.AddListener(Close);
+        collectorTab.onClick.AddListener(() => OpenTab(false));
+        backpackTab.onClick.AddListener(() => OpenTab(true));
         buyButton.onClick.AddListener(BuySelected);
-        collectorTab.Init(() => OpenPage(ShopPage.Collector));
-        backpackTab.Init(() => OpenPage(ShopPage.Backpack));
-        radiusCard.Init(() => BuyUpgrade(CollectorUpgrade.Radius));
-        rateCard.Init(() => BuyUpgrade(CollectorUpgrade.Rate));
+        radiusCard.button.onClick.AddListener(() => BuyUpgrade(CollectorUpgrade.Radius));
+        rateCard.button.onClick.AddListener(() => BuyUpgrade(CollectorUpgrade.Rate));
+
+        for (int i = 0; i < rows.Length; i++)
+        {
+            int index = i;
+            rows[i].button.onClick.AddListener(() => Select(index));
+        }
     }
 
     private void OnEnable()
     {
-        NetworkPlayer.LocalPlayerSpawned += Bind;
+        NetworkPlayer.LocalPlayerSpawned += OnLocalPlayerSpawned;
         NetworkPlayer.LocalPlayerDespawned += Unbind;
-
-        if (NetworkPlayer.LocalPlayer != null)
-        {
-            Bind(NetworkPlayer.LocalPlayer);
-        }
+        if (NetworkPlayer.LocalPlayer != null) OnLocalPlayerSpawned(NetworkPlayer.LocalPlayer);
     }
 
     private void OnDisable()
     {
-        NetworkPlayer.LocalPlayerSpawned -= Bind;
+        NetworkPlayer.LocalPlayerSpawned -= OnLocalPlayerSpawned;
         NetworkPlayer.LocalPlayerDespawned -= Unbind;
         Unbind();
     }
 
-    // Cache your own player's parts once, when it spawns.
-    private void Bind(NetworkPlayer player)
+    private void OnLocalPlayerSpawned(NetworkPlayer player)
     {
         Unbind();
-
         input = player.GetComponent<PlayerInputReader>();
         loadout = player.GetComponent<PlayerLoadout>();
         wallet = Wallet.Instance;
-
-        if (rows.Count == 0) BuildRows();
         loadout.Changed += Refresh;
         if (wallet != null) wallet.GoldChanged += OnGoldChanged;
     }
 
     private void Unbind()
     {
-        if (IsOpen)
-        {
-            // Your player is gone: just hide. Its input reader frees the cursor itself.
-            IsOpen = false;
-            windowGroup.DOKill();
-            panel.DOKill();
-            window.SetActive(false);
-        }
-
         if (input != null) input.CloseMenuPressed -= Close;
         if (loadout != null) loadout.Changed -= Refresh;
         if (wallet != null) wallet.GoldChanged -= OnGoldChanged;
         input = null;
         loadout = null;
         wallet = null;
+
+        // Your player is gone: just hide. Its input reader frees the cursor itself.
+        isOpen = false;
+        windowGroup.DOKill();
+        panel.DOKill();
+        window.SetActive(false);
     }
 
-    // Both tabs share the rows, so make enough for the longer list.
-    private void BuildRows()
-    {
-        int count = Mathf.Max(loadout.Collectors.Length, loadout.Backpacks.Length);
-        for (int i = 0; i < count; i++)
-        {
-            ShopRow row = Instantiate(rowTemplate, rowTemplate.transform.parent);
-            int index = i;
-            row.Init(i + 1, () => Select(index));
-            rows.Add(row);
-        }
-
-        // A full bar = the best value any item reaches.
-        maxRadius = maxRate = maxReach = maxCapacity = 0.01f;
-        foreach (CollectorData data in loadout.Collectors)
-        {
-            maxRadius = Mathf.Max(maxRadius, data.ValueAt(CollectorUpgrade.Radius, data.radiusLevels.Length));
-            maxRate = Mathf.Max(maxRate, data.ValueAt(CollectorUpgrade.Rate, data.rateLevels.Length));
-            maxReach = Mathf.Max(maxReach, data.reach);
-        }
-        foreach (BackpackData data in loadout.Backpacks)
-        {
-            maxCapacity = Mathf.Max(maxCapacity, data.capacity);
-        }
-    }
-
-    // ---------- Open / close ----------
+    // ---------- Open and close ----------
 
     public void Open()
     {
-        if (IsOpen || loadout == null) return;
+        if (isOpen || loadout == null) return;
 
-        IsOpen = true;
+        isOpen = true;
         input.SetMenuOpen(true);
         input.CloseMenuPressed += Close;
 
         window.SetActive(true);
-        OpenPage(ShopPage.Collector);
+        OpenTab(false);
 
         windowGroup.DOKill();
         panel.DOKill();
@@ -176,9 +185,9 @@ public class ShopUI : MonoBehaviour
 
     public void Close()
     {
-        if (!IsOpen) return;
+        if (!isOpen) return;
 
-        IsOpen = false;
+        isOpen = false;
         input.CloseMenuPressed -= Close;
         input.SetMenuOpen(false);
 
@@ -187,12 +196,25 @@ public class ShopUI : MonoBehaviour
         windowGroup.DOFade(0f, fadeTime).OnComplete(() => window.SetActive(false));
     }
 
-    // ---------- Buying: the host checks the price and applies it ----------
+    // ---------- Clicks ----------
+
+    // Each tab starts on what you have equipped.
+    private void OpenTab(bool backpacks)
+    {
+        onBackpacks = backpacks;
+        Select(backpacks ? loadout.BackpackIndex : loadout.CollectorIndex);
+    }
+
+    private void Select(int index)
+    {
+        selected = index;
+        Refresh();
+    }
 
     private void BuySelected()
     {
-        if (page == ShopPage.Collector) loadout.BuyCollectorRpc(selected);
-        else loadout.BuyBackpackRpc(selected);
+        if (onBackpacks) loadout.BuyBackpackRpc(selected);
+        else loadout.BuyCollectorRpc(selected);
     }
 
     private void BuyUpgrade(CollectorUpgrade upgrade)
@@ -202,20 +224,6 @@ public class ShopUI : MonoBehaviour
 
     // ---------- Drawing ----------
 
-    // Each tab starts on what you have equipped.
-    private void OpenPage(ShopPage newPage)
-    {
-        page = newPage;
-        selected = page == ShopPage.Collector ? loadout.CollectorIndex : loadout.BackpackIndex;
-        Refresh();
-    }
-
-    private void Select(int index)
-    {
-        selected = index;
-        Refresh();
-    }
-
     private void OnGoldChanged(int gold)
     {
         Refresh();
@@ -223,28 +231,27 @@ public class ShopUI : MonoBehaviour
 
     private void Refresh()
     {
-        if (!IsOpen) return;
+        if (!isOpen) return;
 
         int gold = wallet != null ? wallet.Gold : 0;
         goldText.text = gold.ToString();
 
-        bool onCollectors = page == ShopPage.Collector;
-        collectorTab.Show(onCollectors);
-        backpackTab.Show(!onCollectors);
-        listTitle.text = onCollectors ? "YOUR COLLECTOR" : "YOUR BACKPACK";
-        collectorStats.SetActive(onCollectors);
-        backpackStats.SetActive(!onCollectors);
-        upgrades.SetActive(onCollectors);
+        collectorTab.image.sprite = onBackpacks ? idleTab : activeTab;
+        backpackTab.image.sprite = onBackpacks ? activeTab : idleTab;
+        listTitle.text = onBackpacks ? "YOUR BACKPACK" : "YOUR COLLECTOR";
+        collectorStats.SetActive(!onBackpacks);
+        upgrades.SetActive(!onBackpacks);
+        backpackStats.SetActive(onBackpacks);
 
-        if (onCollectors) ShowCollectors(gold);
-        else ShowBackpacks(gold);
+        if (onBackpacks) ShowBackpacks(gold);
+        else ShowCollectors(gold);
     }
 
     private void ShowCollectors(int gold)
     {
         CollectorData[] collectors = loadout.Collectors;
         int equipped = loadout.CollectorIndex;
-        for (int i = 0; i < rows.Count; i++)
+        for (int i = 0; i < rows.Length; i++)
         {
             ShowRow(i, i < collectors.Length ? collectors[i].displayName : null, equipped);
         }
@@ -252,14 +259,18 @@ public class ShopUI : MonoBehaviour
         CollectorData data = collectors[selected];
         ShowItem(data.displayName, data.description, data.icon, data.price, equipped, gold);
 
+        // A full bar = the last collector, fully upgraded.
+        CollectorData best = collectors[collectors.Length - 1];
+        float bestRadius = best.ValueAt(CollectorUpgrade.Radius, best.radiusLevels.Length);
+        float bestRate = best.ValueAt(CollectorUpgrade.Rate, best.rateLevels.Length);
+
         // Your own collector shows its upgrades; a later one is compared with what you have now.
-        bool isEquipped = selected == equipped;
         bool isLater = selected > equipped;
-        float radius = isEquipped ? loadout.DigRadius : data.digRadius;
-        float rate = isEquipped ? loadout.HitsPerSecond : data.hitsPerSecond;
-        radiusBar.Show(isLater ? loadout.DigRadius : radius, radius, maxRadius, "m");
-        rateBar.Show(isLater ? loadout.HitsPerSecond : rate, rate, maxRate, "/s");
-        reachBar.Show(isLater ? loadout.Reach : data.reach, data.reach, maxReach, "m");
+        float radius = selected == equipped ? loadout.DigRadius : data.digRadius;
+        float rate = selected == equipped ? loadout.HitsPerSecond : data.hitsPerSecond;
+        ShowStat(radiusBar, isLater ? loadout.DigRadius : radius, radius, bestRadius, "m");
+        ShowStat(rateBar, isLater ? loadout.HitsPerSecond : rate, rate, bestRate, "/s");
+        ShowStat(reachBar, isLater ? loadout.Reach : data.reach, data.reach, best.reach, "m");
 
         ShowUpgrade(radiusCard, data, CollectorUpgrade.Radius, equipped, gold, "m");
         ShowUpgrade(rateCard, data, CollectorUpgrade.Rate, equipped, gold, "/s");
@@ -269,7 +280,7 @@ public class ShopUI : MonoBehaviour
     {
         BackpackData[] backpacks = loadout.Backpacks;
         int equipped = loadout.BackpackIndex;
-        for (int i = 0; i < rows.Count; i++)
+        for (int i = 0; i < rows.Length; i++)
         {
             ShowRow(i, i < backpacks.Length ? backpacks[i].displayName : null, equipped);
         }
@@ -278,61 +289,100 @@ public class ShopUI : MonoBehaviour
         ShowItem(data.displayName, data.description, data.icon, data.price, equipped, gold);
 
         float now = selected > equipped ? loadout.Backpack.capacity : data.capacity;
-        capacityBar.Show(now, data.capacity, maxCapacity, "kg");
+        ShowStat(capacityBar, now, data.capacity, backpacks[backpacks.Length - 1].capacity, "kg");
     }
 
-    // No name = this tab has fewer items, so the row is hidden.
-    private void ShowRow(int index, string displayName, int equipped)
+    private void ShowRow(int index, string title, int equipped)
     {
-        rows[index].gameObject.SetActive(displayName != null);
-        if (displayName != null) rows[index].Show(displayName, RowState(index, equipped), index == selected);
+        Row row = rows[index];
+        row.button.gameObject.SetActive(title != null);
+        if (title == null) return;
+
+        bool isEquipped = index == equipped;
+        bool isNext = index == equipped + 1;
+
+        // The badge shows a check (owned), the number (next) or a lock.
+        row.button.image.sprite = isEquipped ? equippedRow : isNext ? nextRow : lockedRow;
+        row.badge.color = isEquipped ? Green : isNext ? Brown : Disabled;
+        row.number.gameObject.SetActive(isNext);
+        row.icon.gameObject.SetActive(!isNext);
+        row.icon.sprite = index > equipped ? lockIcon : checkIcon;
+        row.icon.color = isEquipped ? Color.white : LockedText;
+
+        row.title.text = title;
+        row.title.color = isEquipped || isNext ? Brown : LockedText;
+        row.status.text = isEquipped ? "Equipped"
+            : isNext ? "Next upgrade"
+            : index < equipped ? "Replaced"
+            : "Locked";
+        row.status.color = isEquipped ? Green : isNext ? MidBrown : LockedText;
+        row.marker.SetActive(index == selected);
     }
 
-    // The parts of the details card that both tabs use.
-    private void ShowItem(string displayName, string description, Sprite sprite, int price, int equipped, int gold)
+    private void ShowItem(string title, string description, Sprite sprite, int price, int equipped, int gold)
     {
-        nameText.text = displayName;
+        nameText.text = title;
         descriptionText.text = description;
         icon.sprite = sprite;
         icon.enabled = sprite != null;
 
-        if (selected < equipped) ShowBuyButton("Replaced", 0, false);
-        else if (selected == equipped) ShowBuyButton("Owned", 0, false);
-        else if (selected > equipped + 1) ShowBuyButton("Locked", 0, false);
-        else if (gold < price) ShowBuyButton("Need", price, false);
-        else ShowBuyButton("Buy", price, true);
-    }
-
-    private static ShopRowState RowState(int index, int equipped)
-    {
-        if (index < equipped) return ShopRowState.Replaced;
-        if (index == equipped) return ShopRowState.Equipped;
-        return index == equipped + 1 ? ShopRowState.Next : ShopRowState.Locked;
-    }
-
-    private void ShowBuyButton(string label, int price, bool canBuy)
-    {
+        bool isNext = selected == equipped + 1;
+        bool canBuy = isNext && gold >= price;
         buyButton.interactable = canBuy;
-        buyLabel.text = label;
-        buyLabel.color = canBuy ? ShopStyle.Brown : ShopStyle.LockedText;
-        buyPriceRow.SetActive(price > 0);
+        buyLabel.text = canBuy ? "Buy"
+            : isNext ? "Need"
+            : selected == equipped ? "Owned"
+            : selected < equipped ? "Replaced"
+            : "Locked";
+        buyLabel.color = canBuy ? Brown : LockedText;
+        buyPriceRow.SetActive(isNext);
         buyPrice.text = price.ToString();
         buyPrice.color = buyLabel.color;
     }
 
+    private void ShowStat(StatBar bar, float now, float shown, float max, string unit)
+    {
+        SetBar(bar.fill, now / max);
+        SetBar(bar.gain, shown / max);
+        bar.value.text = Change(now, shown, unit);
+    }
+
+    private void SetBar(RectTransform bar, float amount)
+    {
+        bar.DOKill();
+        bar.DOAnchorMax(new Vector2(Mathf.Clamp01(amount), 1f), barTime).SetEase(Ease.OutQuad);
+    }
+
     // Upgrades belong to one collector: only your equipped one can buy them.
-    private void ShowUpgrade(ShopUpgradeCard card, CollectorData data, CollectorUpgrade upgrade, int equipped, int gold, string unit)
+    private void ShowUpgrade(UpgradeCard card, CollectorData data, CollectorUpgrade upgrade,
+        int equipped, int gold, string unit)
     {
         CollectorData.UpgradeLevel[] levels = data.Levels(upgrade);
         int level = selected == equipped ? loadout.Level(upgrade) : 0;
         bool maxed = level >= levels.Length;
-        float now = data.ValueAt(upgrade, level);
-        string value = ShopStyle.Change(now, maxed ? now : levels[level].value, unit);
+        bool canBuy = selected == equipped && !maxed && gold >= levels[level].price;
 
-        if (selected < equipped) card.Show(level, levels.Length, value, "Replaced", false);
-        else if (selected > equipped) card.Show(level, levels.Length, value, "Locked", false);
-        else if (maxed) card.Show(level, levels.Length, value, "Maxed", false);
-        else if (gold < levels[level].price) card.Show(level, levels.Length, value, "Need " + levels[level].price, false);
-        else card.Show(level, levels.Length, value, "Buy \u00B7 " + levels[level].price, true);
+        for (int i = 0; i < card.pips.Length; i++)
+        {
+            card.pips[i].gameObject.SetActive(i < levels.Length);
+            card.pips[i].color = i < level ? Green : Disabled;
+        }
+
+        card.value.text = Change(data.ValueAt(upgrade, level), data.ValueAt(upgrade, level + 1), unit);
+        card.button.interactable = canBuy;
+        card.label.text = selected < equipped ? "Replaced"
+            : selected > equipped ? "Locked"
+            : maxed ? "Maxed"
+            : canBuy ? $"Buy \u00B7 {levels[level].price}"
+            : $"Need {levels[level].price}";
+        card.label.color = canBuy ? Brown : LockedText;
+    }
+
+    // "1.2 m", or "1.2 >> 1.5 m" with a better value in dark green. (The font has no arrow.)
+    private static string Change(float now, float next, string unit)
+    {
+        if (Mathf.Approximately(now, next)) return $"{now:0.##} {unit}";
+        string nextText = next > now ? $"<color=#2F7A45>{next:0.##}</color>" : $"{next:0.##}";
+        return $"{now:0.##} \u00BB {nextText} {unit}";
     }
 }

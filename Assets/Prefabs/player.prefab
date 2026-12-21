@@ -503,7 +503,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerInventory
   ShowTopMostFoldoutHeaderGroup: 1
-  capacity: 50
 --- !u!114 &-7550305813197748023
 MonoBehaviour:
   m_ObjectHideFlags: 0

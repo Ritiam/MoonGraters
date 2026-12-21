@@ -553,4 +553,13 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerLoadout
   ShowTopMostFoldoutHeaderGroup: 1
-  catalog: {fileID: 11400000, guid: f6782051d5dd459ca1aafd47499844df, type: 2}
+  collectors:
+  - {fileID: 11400000, guid: ea2ff805831844bd9557cd7dc19a9b0c, type: 2}
+  - {fileID: 11400000, guid: 618a73e7177c4c22a9d04736284fe5cc, type: 2}
+  - {fileID: 11400000, guid: 56e35bec93f54fd09280117bbc8c6ab5, type: 2}
+  - {fileID: 11400000, guid: 29062b2156a449db9cbc884c5ac6ada9, type: 2}
+  backpacks:
+  - {fileID: 11400000, guid: 1cff2e209d10453180f81bfe52cfb607, type: 2}
+  - {fileID: 11400000, guid: 838354ebde7747bc85c95b76de80449e, type: 2}
+  - {fileID: 11400000, guid: af7166e0a10e405daa9aca82434e801c, type: 2}
+  - {fileID: 11400000, guid: c1e9f7b962d441e8b627dc1649c21317, type: 2}

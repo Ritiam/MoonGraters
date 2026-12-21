@@ -3,7 +3,7 @@ using UnityEngine;
 
 public enum CollectorUpgrade : byte { Radius, Rate }
 
-// One collector (digging tool). The shop catalog lists them in buying order;
+// One collector (digging tool). PlayerLoadout lists them in buying order;
 // buying the next one replaces the current one.
 [CreateAssetMenu(menuName = "Cheese Moon/Collector Data", fileName = "Collector")]
 public class CollectorData : ScriptableObject

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// One backpack. The shop catalog lists them in buying order;
+// One backpack. PlayerLoadout lists them in buying order;
 // buying the next one replaces the current one.
 [CreateAssetMenu(menuName = "Cheese Moon/Backpack Data", fileName = "Backpack")]
 public class BackpackData : ScriptableObject

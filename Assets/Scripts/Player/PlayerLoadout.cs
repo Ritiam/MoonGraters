@@ -10,7 +10,9 @@ public class PlayerLoadout : NetworkBehaviour
 {
     public static readonly Dictionary<ulong, PlayerLoadout> ByClient = new Dictionary<ulong, PlayerLoadout>();
 
-    [SerializeField] private ShopCatalog catalog;
+    // In buying order. Every player starts with the first of each.
+    [SerializeField] private CollectorData[] collectors;
+    [SerializeField] private BackpackData[] backpacks;
 
     private readonly NetworkVariable<int> collectorIndex = new NetworkVariable<int>(
         0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
@@ -25,11 +27,12 @@ public class PlayerLoadout : NetworkBehaviour
     // Fired on every computer when anything here changes (for the shop UI).
     public event Action Changed;
 
-    public ShopCatalog Catalog => catalog;
+    public CollectorData[] Collectors => collectors;
+    public BackpackData[] Backpacks => backpacks;
     public int CollectorIndex => collectorIndex.Value;
-    public CollectorData Collector => catalog.collectors[collectorIndex.Value];
+    public CollectorData Collector => collectors[collectorIndex.Value];
     public int BackpackIndex => backpackIndex.Value;
-    public BackpackData Backpack => catalog.backpacks[backpackIndex.Value];
+    public BackpackData Backpack => backpacks[backpackIndex.Value];
 
     // The equipped collector's stats, with its upgrades.
     public float DigRadius => Collector.ValueAt(CollectorUpgrade.Radius, radiusLevel.Value);
@@ -73,8 +76,8 @@ public class PlayerLoadout : NetworkBehaviour
     public void BuyCollectorRpc(int index, RpcParams rpcParams = default)
     {
         if (rpcParams.Receive.SenderClientId != OwnerClientId) return;
-        if (index != collectorIndex.Value + 1 || index >= catalog.collectors.Length) return;
-        if (!TrySpend(catalog.collectors[index].price)) return;
+        if (index != collectorIndex.Value + 1 || index >= collectors.Length) return;
+        if (!TrySpend(collectors[index].price)) return;
 
         // The new collector has its own upgrades, starting at level 0.
         radiusLevel.Value = 0;
@@ -99,8 +102,8 @@ public class PlayerLoadout : NetworkBehaviour
     public void BuyBackpackRpc(int index, RpcParams rpcParams = default)
     {
         if (rpcParams.Receive.SenderClientId != OwnerClientId) return;
-        if (index != backpackIndex.Value + 1 || index >= catalog.backpacks.Length) return;
-        if (!TrySpend(catalog.backpacks[index].price)) return;
+        if (index != backpackIndex.Value + 1 || index >= backpacks.Length) return;
+        if (!TrySpend(backpacks[index].price)) return;
 
         backpackIndex.Value = index;
     }

@@ -102,7 +102,7 @@ public class ShopUI : MonoBehaviour
         loadout = player.GetComponent<PlayerLoadout>();
         wallet = Wallet.Instance;
 
-        if (rows.Count == 0) BuildRows(loadout.Catalog);
+        if (rows.Count == 0) BuildRows();
         loadout.Changed += Refresh;
         if (wallet != null) wallet.GoldChanged += OnGoldChanged;
     }
@@ -127,9 +127,9 @@ public class ShopUI : MonoBehaviour
     }
 
     // Both tabs share the rows, so make enough for the longer list.
-    private void BuildRows(ShopCatalog catalog)
+    private void BuildRows()
     {
-        int count = Mathf.Max(catalog.collectors.Length, catalog.backpacks.Length);
+        int count = Mathf.Max(loadout.Collectors.Length, loadout.Backpacks.Length);
         for (int i = 0; i < count; i++)
         {
             ShopRow row = Instantiate(rowTemplate, rowTemplate.transform.parent);
@@ -140,13 +140,13 @@ public class ShopUI : MonoBehaviour
 
         // A full bar = the best value any item reaches.
         maxRadius = maxRate = maxReach = maxCapacity = 0.01f;
-        foreach (CollectorData data in catalog.collectors)
+        foreach (CollectorData data in loadout.Collectors)
         {
             maxRadius = Mathf.Max(maxRadius, data.ValueAt(CollectorUpgrade.Radius, data.radiusLevels.Length));
             maxRate = Mathf.Max(maxRate, data.ValueAt(CollectorUpgrade.Rate, data.rateLevels.Length));
             maxReach = Mathf.Max(maxReach, data.reach);
         }
-        foreach (BackpackData data in catalog.backpacks)
+        foreach (BackpackData data in loadout.Backpacks)
         {
             maxCapacity = Mathf.Max(maxCapacity, data.capacity);
         }
@@ -242,7 +242,7 @@ public class ShopUI : MonoBehaviour
 
     private void ShowCollectors(int gold)
     {
-        CollectorData[] collectors = loadout.Catalog.collectors;
+        CollectorData[] collectors = loadout.Collectors;
         int equipped = loadout.CollectorIndex;
         for (int i = 0; i < rows.Count; i++)
         {
@@ -267,7 +267,7 @@ public class ShopUI : MonoBehaviour
 
     private void ShowBackpacks(int gold)
     {
-        BackpackData[] backpacks = loadout.Catalog.backpacks;
+        BackpackData[] backpacks = loadout.Backpacks;
         int equipped = loadout.BackpackIndex;
         for (int i = 0; i < rows.Count; i++)
         {

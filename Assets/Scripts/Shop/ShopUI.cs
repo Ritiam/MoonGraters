@@ -4,6 +4,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
+public enum ShopPage { Collector, Backpack }
+
 // The shop window on your own screen. ShopTerminal opens it; E, Esc or the X button closes it.
 // Buying goes to the host through your PlayerLoadout, and the window redraws from the synced values.
 public class ShopUI : MonoBehaviour
@@ -19,22 +21,31 @@ public class ShopUI : MonoBehaviour
     [SerializeField] private float fadeTime = 0.15f;
     [SerializeField] private float popTime = 0.25f;
 
-    [Header("Collector list")]
+    [Header("Tabs")]
+    [SerializeField] private ShopTab collectorTab;
+    [SerializeField] private ShopTab backpackTab;
+
+    [Header("List")]
+    [SerializeField] private TMP_Text listTitle;
     [SerializeField] private ShopRow rowTemplate;
 
-    [Header("Collector card")]
+    [Header("Details card")]
     [SerializeField] private TMP_Text nameText;
     [SerializeField] private TMP_Text descriptionText;
     [SerializeField] private Image icon;
+    [SerializeField] private GameObject collectorStats;
     [SerializeField] private ShopStatBar radiusBar;
     [SerializeField] private ShopStatBar rateBar;
     [SerializeField] private ShopStatBar reachBar;
+    [SerializeField] private GameObject backpackStats;
+    [SerializeField] private ShopStatBar capacityBar;
     [SerializeField] private Button buyButton;
     [SerializeField] private TMP_Text buyLabel;
     [SerializeField] private GameObject buyPriceRow;
     [SerializeField] private TMP_Text buyPrice;
 
-    [Header("Upgrades")]
+    [Header("Upgrades (collectors only)")]
+    [SerializeField] private GameObject upgrades;
     [SerializeField] private ShopUpgradeCard radiusCard;
     [SerializeField] private ShopUpgradeCard rateCard;
 
@@ -42,10 +53,12 @@ public class ShopUI : MonoBehaviour
     private PlayerInputReader input;
     private PlayerLoadout loadout;
     private Wallet wallet;
+    private ShopPage page;
     private int selected;
     private float maxRadius;
     private float maxRate;
     private float maxReach;
+    private float maxCapacity;
 
     public bool IsOpen { get; private set; }
 
@@ -55,7 +68,9 @@ public class ShopUI : MonoBehaviour
         window.SetActive(false);
 
         closeButton.onClick.AddListener(Close);
-        buyButton.onClick.AddListener(BuyCollector);
+        buyButton.onClick.AddListener(BuySelected);
+        collectorTab.Init(() => OpenPage(ShopPage.Collector));
+        backpackTab.Init(() => OpenPage(ShopPage.Backpack));
         radiusCard.Init(() => BuyUpgrade(CollectorUpgrade.Radius));
         rateCard.Init(() => BuyUpgrade(CollectorUpgrade.Rate));
     }
@@ -111,23 +126,29 @@ public class ShopUI : MonoBehaviour
         wallet = null;
     }
 
+    // Both tabs share the rows, so make enough for the longer list.
     private void BuildRows(ShopCatalog catalog)
     {
-        maxRadius = maxRate = maxReach = 0.01f;
-
-        for (int i = 0; i < catalog.collectors.Length; i++)
+        int count = Mathf.Max(catalog.collectors.Length, catalog.backpacks.Length);
+        for (int i = 0; i < count; i++)
         {
-            CollectorData data = catalog.collectors[i];
             ShopRow row = Instantiate(rowTemplate, rowTemplate.transform.parent);
-            row.gameObject.SetActive(true);
             int index = i;
             row.Init(i + 1, () => Select(index));
             rows.Add(row);
+        }
 
-            // A full bar = the best value any collector reaches.
+        // A full bar = the best value any item reaches.
+        maxRadius = maxRate = maxReach = maxCapacity = 0.01f;
+        foreach (CollectorData data in catalog.collectors)
+        {
             maxRadius = Mathf.Max(maxRadius, data.ValueAt(CollectorUpgrade.Radius, data.radiusLevels.Length));
             maxRate = Mathf.Max(maxRate, data.ValueAt(CollectorUpgrade.Rate, data.rateLevels.Length));
             maxReach = Mathf.Max(maxReach, data.reach);
+        }
+        foreach (BackpackData data in catalog.backpacks)
+        {
+            maxCapacity = Mathf.Max(maxCapacity, data.capacity);
         }
     }
 
@@ -138,12 +159,11 @@ public class ShopUI : MonoBehaviour
         if (IsOpen || loadout == null) return;
 
         IsOpen = true;
-        selected = loadout.CollectorIndex;
         input.SetMenuOpen(true);
         input.CloseMenuPressed += Close;
 
         window.SetActive(true);
-        Refresh();
+        OpenPage(ShopPage.Collector);
 
         windowGroup.DOKill();
         panel.DOKill();
@@ -169,9 +189,10 @@ public class ShopUI : MonoBehaviour
 
     // ---------- Buying: the host checks the price and applies it ----------
 
-    private void BuyCollector()
+    private void BuySelected()
     {
-        loadout.BuyCollectorRpc(selected);
+        if (page == ShopPage.Collector) loadout.BuyCollectorRpc(selected);
+        else loadout.BuyBackpackRpc(selected);
     }
 
     private void BuyUpgrade(CollectorUpgrade upgrade)
@@ -180,6 +201,14 @@ public class ShopUI : MonoBehaviour
     }
 
     // ---------- Drawing ----------
+
+    // Each tab starts on what you have equipped.
+    private void OpenPage(ShopPage newPage)
+    {
+        page = newPage;
+        selected = page == ShopPage.Collector ? loadout.CollectorIndex : loadout.BackpackIndex;
+        Refresh();
+    }
 
     private void Select(int index)
     {
@@ -196,21 +225,32 @@ public class ShopUI : MonoBehaviour
     {
         if (!IsOpen) return;
 
-        CollectorData[] collectors = loadout.Catalog.collectors;
-        int equipped = loadout.CollectorIndex;
         int gold = wallet != null ? wallet.Gold : 0;
         goldText.text = gold.ToString();
 
+        bool onCollectors = page == ShopPage.Collector;
+        collectorTab.Show(onCollectors);
+        backpackTab.Show(!onCollectors);
+        listTitle.text = onCollectors ? "YOUR COLLECTOR" : "YOUR BACKPACK";
+        collectorStats.SetActive(onCollectors);
+        backpackStats.SetActive(!onCollectors);
+        upgrades.SetActive(onCollectors);
+
+        if (onCollectors) ShowCollectors(gold);
+        else ShowBackpacks(gold);
+    }
+
+    private void ShowCollectors(int gold)
+    {
+        CollectorData[] collectors = loadout.Catalog.collectors;
+        int equipped = loadout.CollectorIndex;
         for (int i = 0; i < rows.Count; i++)
         {
-            rows[i].Show(collectors[i].displayName, RowState(i, equipped), i == selected);
+            ShowRow(i, i < collectors.Length ? collectors[i].displayName : null, equipped);
         }
 
         CollectorData data = collectors[selected];
-        nameText.text = data.displayName;
-        descriptionText.text = data.description;
-        icon.sprite = data.icon;
-        icon.enabled = data.icon != null;
+        ShowItem(data.displayName, data.description, data.icon, data.price, equipped, gold);
 
         // Your own collector shows its upgrades; a later one is compared with what you have now.
         bool isEquipped = selected == equipped;
@@ -221,14 +261,46 @@ public class ShopUI : MonoBehaviour
         rateBar.Show(isLater ? loadout.HitsPerSecond : rate, rate, maxRate, "/s");
         reachBar.Show(isLater ? loadout.Reach : data.reach, data.reach, maxReach, "m");
 
-        if (selected < equipped) ShowBuyButton("Replaced", 0, false);
-        else if (isEquipped) ShowBuyButton("Owned", 0, false);
-        else if (selected > equipped + 1) ShowBuyButton("Locked", 0, false);
-        else if (gold < data.price) ShowBuyButton("Need", data.price, false);
-        else ShowBuyButton("Buy", data.price, true);
-
         ShowUpgrade(radiusCard, data, CollectorUpgrade.Radius, equipped, gold, "m");
         ShowUpgrade(rateCard, data, CollectorUpgrade.Rate, equipped, gold, "/s");
+    }
+
+    private void ShowBackpacks(int gold)
+    {
+        BackpackData[] backpacks = loadout.Catalog.backpacks;
+        int equipped = loadout.BackpackIndex;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            ShowRow(i, i < backpacks.Length ? backpacks[i].displayName : null, equipped);
+        }
+
+        BackpackData data = backpacks[selected];
+        ShowItem(data.displayName, data.description, data.icon, data.price, equipped, gold);
+
+        float now = selected > equipped ? loadout.Backpack.capacity : data.capacity;
+        capacityBar.Show(now, data.capacity, maxCapacity, "kg");
+    }
+
+    // No name = this tab has fewer items, so the row is hidden.
+    private void ShowRow(int index, string displayName, int equipped)
+    {
+        rows[index].gameObject.SetActive(displayName != null);
+        if (displayName != null) rows[index].Show(displayName, RowState(index, equipped), index == selected);
+    }
+
+    // The parts of the details card that both tabs use.
+    private void ShowItem(string displayName, string description, Sprite sprite, int price, int equipped, int gold)
+    {
+        nameText.text = displayName;
+        descriptionText.text = description;
+        icon.sprite = sprite;
+        icon.enabled = sprite != null;
+
+        if (selected < equipped) ShowBuyButton("Replaced", 0, false);
+        else if (selected == equipped) ShowBuyButton("Owned", 0, false);
+        else if (selected > equipped + 1) ShowBuyButton("Locked", 0, false);
+        else if (gold < price) ShowBuyButton("Need", price, false);
+        else ShowBuyButton("Buy", price, true);
     }
 
     private static ShopRowState RowState(int index, int equipped)

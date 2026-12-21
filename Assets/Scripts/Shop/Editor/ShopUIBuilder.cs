@@ -72,7 +72,10 @@ public static class ShopUIBuilder
     {
         RectTransform header = Anchor(Create("Header", panel), TopLeft, TopRight, new Vector2(44f, -120f), new Vector2(-44f, -36f));
         AddImage(Place(Create("Shop Icon", header), Left, Vector2.zero, new Vector2(64f, 64f)), Icon("Icon_Shop"), ShopStyle.Orange);
-        AddText(Place(Create("Title", header), Left, new Vector2(84f, 0f), new Vector2(600f, 84f)), "Base Shop", 52f, ShopStyle.Brown, TextAlignmentOptions.Left);
+        AddText(Place(Create("Title", header), Left, new Vector2(84f, 0f), new Vector2(300f, 84f)), "Base Shop", 52f, ShopStyle.Brown, TextAlignmentOptions.Left);
+
+        Link(ui, "collectorTab", BuildTab(header, "Collector", 410f));
+        Link(ui, "backpackTab", BuildTab(header, "Backpack", 664f));
 
         RectTransform close = Place(Create("Close Button", header), Right, Vector2.zero, new Vector2(76f, 76f));
         Button closeButton = AddButton(close, Sliced("Button_Close"), null);
@@ -88,9 +91,24 @@ public static class ShopUIBuilder
         Link(ui, "closeButton", closeButton);
     }
 
+    private static ShopTab BuildTab(RectTransform header, string title, float x)
+    {
+        RectTransform tab = Place(Create(title + " Tab", header), Left, new Vector2(x, 0f), new Vector2(240f, 72f));
+        Button button = AddButton(tab, Sliced("Button_Close"), null);
+        TMP_Text label = AddText(Stretch(Create("Label", tab), 10f, 10f, 4f, 8f), title, 30f, ShopStyle.Brown, TextAlignmentOptions.Center);
+
+        ShopTab shopTab = tab.gameObject.AddComponent<ShopTab>();
+        Link(shopTab, "button", button);
+        Link(shopTab, "background", button.targetGraphic);
+        Link(shopTab, "label", label);
+        Link(shopTab, "activeSprite", Sliced("Button_Small"));
+        Link(shopTab, "idleSprite", Sliced("Button_Close"));
+        return shopTab;
+    }
+
     private static void BuildList(ShopUI ui, RectTransform body)
     {
-        RectTransform list = Anchor(Create("Collector List", body), Vector2.zero, new Vector2(0f, 1f), Vector2.zero, new Vector2(460f, 0f));
+        RectTransform list = Anchor(Create("Item List", body), Vector2.zero, new Vector2(0f, 1f), Vector2.zero, new Vector2(460f, 0f));
         AddSliced(list, Sliced("Card_Soft"), Color.white);
         TMP_Text title = AddText(Place(Create("Title", list), TopLeft, new Vector2(32f, -28f), new Vector2(396f, 30f)), "YOUR COLLECTOR", 22f, ShopStyle.MidBrown, TextAlignmentOptions.Left);
         title.characterSpacing = 8f;
@@ -104,10 +122,11 @@ public static class ShopUIBuilder
         layout.childForceExpandWidth = true;
         layout.childForceExpandHeight = false;
 
+        Link(ui, "listTitle", title);
         Link(ui, "rowTemplate", BuildRow(rows));
     }
 
-    // Hidden template; ShopUI makes one row per collector from it.
+    // Hidden template; ShopUI makes the rows from it.
     private static ShopRow BuildRow(RectTransform rows)
     {
         RectTransform row = Create("Row Template", rows);
@@ -144,7 +163,7 @@ public static class ShopUIBuilder
 
     private static void BuildCard(ShopUI ui, RectTransform details)
     {
-        RectTransform card = Anchor(Create("Collector Card", details), TopLeft, TopRight, new Vector2(0f, -412f), Vector2.zero);
+        RectTransform card = Anchor(Create("Item Card", details), TopLeft, TopRight, new Vector2(0f, -412f), Vector2.zero);
         AddSliced(card, Sliced("Card_White"), Color.white);
 
         TMP_Text nameText = AddText(Place(Create("Name", card), TopLeft, new Vector2(40f, -34f), new Vector2(560f, 60f)), "Collector", 46f, ShopStyle.Brown, TextAlignmentOptions.Left);
@@ -156,9 +175,16 @@ public static class ShopUIBuilder
         Link(ui, "nameText", nameText);
         Link(ui, "descriptionText", description);
         Link(ui, "icon", icon);
-        Link(ui, "radiusBar", BuildStat(card, "Dig size", 0));
-        Link(ui, "rateBar", BuildStat(card, "Speed", 1));
-        Link(ui, "reachBar", BuildStat(card, "Reach", 2));
+
+        // Each tab shows its own stats.
+        RectTransform collectorStats = Stretch(Create("Collector Stats", card), 0f, 0f, 0f, 0f);
+        Link(ui, "collectorStats", collectorStats.gameObject);
+        Link(ui, "radiusBar", BuildStat(collectorStats, "Dig size", 0));
+        Link(ui, "rateBar", BuildStat(collectorStats, "Speed", 1));
+        Link(ui, "reachBar", BuildStat(collectorStats, "Reach", 2));
+        RectTransform backpackStats = Stretch(Create("Backpack Stats", card), 0f, 0f, 0f, 0f);
+        Link(ui, "backpackStats", backpackStats.gameObject);
+        Link(ui, "capacityBar", BuildStat(backpackStats, "Capacity", 0));
 
         RectTransform buy = Place(Create("Buy Button", card), BottomRight, new Vector2(-40f, 36f), new Vector2(320f, 132f));
         Button buyButton = AddButton(buy, Sliced("Button_Big"), Sliced("Button_Big_Pressed"));
@@ -181,9 +207,9 @@ public static class ShopUIBuilder
         Link(ui, "buyPrice", amount);
     }
 
-    private static ShopStatBar BuildStat(RectTransform card, string label, int index)
+    private static ShopStatBar BuildStat(RectTransform parent, string label, int index)
     {
-        RectTransform stat = Place(Create(label, card), TopLeft, new Vector2(40f, -188f - index * 62f), new Vector2(580f, 52f));
+        RectTransform stat = Place(Create(label, parent), TopLeft, new Vector2(40f, -188f - index * 62f), new Vector2(580f, 52f));
         AddText(Place(Create("Label", stat), Left, Vector2.zero, new Vector2(140f, 52f)), label, 26f, ShopStyle.Brown, TextAlignmentOptions.Left);
 
         RectTransform track = Place(Create("Track", stat), Left, new Vector2(150f, 0f), new Vector2(240f, 24f));
@@ -205,6 +231,7 @@ public static class ShopUIBuilder
     private static void BuildUpgrades(ShopUI ui, RectTransform details)
     {
         RectTransform upgrades = Anchor(Create("Upgrades", details), Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 248f));
+        Link(ui, "upgrades", upgrades.gameObject);
         Link(ui, "radiusCard", BuildUpgradeCard(upgrades, "Mine Radius", Vector2.zero, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(-12f, 0f)));
         Link(ui, "rateCard", BuildUpgradeCard(upgrades, "Mine Rate", new Vector2(0.5f, 0f), Vector2.one, new Vector2(12f, 0f), Vector2.zero));
     }
